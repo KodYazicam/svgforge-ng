@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `resvg` built-in plugin (off by default): fills missing dimensions with `@resvg/resvg-js`; install it and enable with `plugins: { resvg: true }`.
 - `contain` built-in plugin (off by default): fits all shapes onto one canvas (uniform scale, centered); size via `plugins.contain.size`.
 - Plugin hooks receive a `HookContext` with the resolved config as second argument; `runHook()` takes it as fourth parameter.
+- Root-attribute parsing matches exact names (`stroke-width` no longer read as `width`) and tolerates `>` inside values.
 
 ## 0.9.2
 
