@@ -47,6 +47,12 @@ jobs:
           SOCKET_SECURITY_API_KEY: ${{ secrets.SOCKET_SECURITY_API_KEY }}
           GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Fork PRs get no repository secrets; skip instead of failing.
+          if [ -z "$SOCKET_SECURITY_API_KEY" ]; then
+            echo "::notice::Socket scan skipped: SOCKET_SECURITY_API_KEY not available"
+            exit 0
+          fi
+
           # Determine the PR number based on the event type
           PR_NUMBER=0
           if [ "${{ github.event_name }}" == "pull_request" ]; then

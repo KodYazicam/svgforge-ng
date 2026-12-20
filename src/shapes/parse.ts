@@ -1,5 +1,5 @@
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
-import { unescapeXmlAttr } from "../internal/xml.ts";
+import { startTagEnd, unescapeXmlAttr } from "../internal/xml.ts";
 import type { Shape, ShapeIdConfig } from "./shape.ts";
 import { DEFAULT_SHAPE_ID, ShapeError, shapeId } from "./shape.ts";
 
@@ -99,16 +99,21 @@ export function parseShape(file: string, xml: string): Shape {
  * configs) may drop the attributes.
  */
 export function parseOptimizedShape(shape: Shape, xml: string): Shape {
-  const openEnd = xml.indexOf(">");
+  const openEnd = startTagEnd(xml, 0);
   const closeStart = xml.lastIndexOf("</svg>");
   if (openEnd === -1 || closeStart === -1 || closeStart <= openEnd) {
     return { ...parseShape(`<shape:${shape.id}>`, xml), id: shape.id };
   }
   const rootTag = xml.slice(0, openEnd + 1);
-  const attr = (name: string): string | undefined => {
-    const match = new RegExp(`${name}="([^"]*)"`).exec(rootTag);
-    return match?.[1];
-  };
+  // Exact attribute names: a plain `${name}="` search would read
+  // `stroke-width` as `width`.
+  const attrs: Record<string, string> = {};
+  for (const [, name, value] of rootTag.matchAll(/ ([^\s=/>]+)="([^"]*)"/g)) {
+    if (name !== undefined && value !== undefined) {
+      attrs[name] = value;
+    }
+  }
+  const attr = (name: string): string | undefined => attrs[name];
   const rawViewBox = attr("viewBox");
   const box = parseViewBox(rawViewBox ?? null);
   const attrWidth = parseLength(attr("width") ?? null);
@@ -120,19 +125,14 @@ export function parseOptimizedShape(shape: Shape, xml: string): Shape {
   // Root namespace declarations come from the SVGO output root (post-strip),
   // not from the input: editor prefixes are already gone here.
   const rootNamespaces: Record<string, string> = {};
-  for (const [, name, value] of rootTag.matchAll(
-    / (xmlns:[^\s=]+)="([^"]*)"/g,
-  )) {
-    if (name !== undefined && value !== undefined) {
-      rootNamespaces[name] = value;
-    }
-  }
   // Whatever non-structural attributes SVGO left on the root (it may move
   // some onto children or drop defaults). Values are entity-decoded so the
   // record stays consistent with the DOM path and re-escapes cleanly.
   const rootAttrs: Record<string, string> = {};
-  for (const [, name, value] of rootTag.matchAll(/ ([^\s=/>]+)="([^"]*)"/g)) {
-    if (name !== undefined && value !== undefined && !isStructuralAttr(name)) {
+  for (const [name, value] of Object.entries(attrs)) {
+    if (name.startsWith("xmlns:")) {
+      rootNamespaces[name] = value;
+    } else if (!isStructuralAttr(name)) {
       rootAttrs[name] = unescapeXmlAttr(value);
     }
   }
