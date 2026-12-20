@@ -83,6 +83,30 @@ describe("renderDefs", () => {
         `</svg>\n`,
     );
   });
+
+  it("drops preserveAspectRatio for defs but keeps it on symbols", async () => {
+    const shape: Shape = {
+      ...circle,
+      rootAttrs: { preserveAspectRatio: "none", fill: "red" },
+    };
+    const defs = await renderDefs([shape], files("sprite.defs.svg", "defs"));
+    assert.match(
+      defs["sprite.defs.svg"] as string,
+      /<g id="circle" fill="red">/,
+    );
+    assert.doesNotMatch(
+      defs["sprite.defs.svg"] as string,
+      /preserveAspectRatio/,
+    );
+    const symbol = await renderSymbol(
+      [shape],
+      files("sprite.symbol.svg", "symbol"),
+    );
+    assert.match(
+      symbol["sprite.symbol.svg"] as string,
+      /<symbol id="circle"[^>]*preserveAspectRatio="none"/,
+    );
+  });
 });
 
 describe("renderStack", () => {
@@ -291,7 +315,7 @@ describe("renderHtmlExample", () => {
     const dir = fileURLToPath(new URL("../../templates/", import.meta.url));
     const html = await renderHtmlExample("symbol", [circle], {
       spriteFile: "sprite.symbol.svg",
-      cssFile: false,
+      cssFile: "sprite.symbol.css",
       exampleFile: "sprite.symbol.html",
       shell: `${dir}example.vto`,
       figure: `${dir}figures/symbol.vto`,

@@ -1,6 +1,6 @@
 {
   "name": "@svgforge/svgforge-ng",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "SVG sprite builder — clean-architecture rewrite (library + CLI).",
   "repository": {
     "type": "git",
@@ -59,11 +59,12 @@
     "test:src": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
     "test:coverage": "mkdir -p coverage && node --experimental-strip-types --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-include='src/**/*.ts' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.ts\"",
     "schema": "pnpm build && node scripts/emit-schema.mjs",
-    "install-dev": "pnpm build && pnpm add -g .",
+    "install-dev": "pnpm build && touch .dev-install && pnpm add -g .",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.0"
   },

@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.9.3
 
 - `--log-file` / `logFile`: log faulty inputs (`"file"; reason`) to a file; written even on failure, never on `--dry-run`.
 - `--continue-on-error` / `continueOnError`: build from valid files instead of failing; faulty ones reported as warnings and in the summary.
@@ -14,16 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shape ids accept Unicode letters/digits (NFC-normalized); leading-digit ids (XML NCName) are now faulty.
 - `view`/`stack` keep the original `viewBox` (fixes clipping when display size ≠ viewBox or origin ≠ 0).
 - Source-root attributes (`fill`, `stroke`, `role`, `aria-*`, …) preserved via `Shape.rootAttrs`; root-painted icons no longer invisible/black.
-- Built-in plugins run by default and are toggled by name via the `plugins` config (`aria` is the first); your own plugins are always added on top.
+- Built-in plugins are toggled by name via the `plugins` config; your own plugins are always added on top. `aria`, `manifest`, `sort` and `title` run by default, `contain` and `resvg` are opt-in.
 - `aria` built-in plugin: container ARIA on all sprite roots and example figures (all four modes) instead of hardcoded template attributes.
 - `manifest` built-in plugin: writes `manifest.json` (id, viewBox, size per shape); file via `plugins.manifest.file`.
 - `sort` built-in plugin: sorts shapes by id for deterministic sprite output.
 - Breaking: `shape.accessibility.autoTitle` removed; disable title injection with `plugins: { title: false }`.
 - `source:loaded` hook: plugins can rewrite raw SVG sources per input file before parsing.
-- `resvg` built-in plugin (off by default): fills missing dimensions with `@resvg/resvg-js`; install it and enable with `plugins: { resvg: true }`.
+- `resvg` built-in plugin (off by default): measures missing or unparseable dimensions with `@resvg/resvg-js`; install it and enable with `plugins: { resvg: true }`.
 - `contain` built-in plugin (off by default): fits all shapes onto one canvas (uniform scale, centered); size via `plugins.contain.size`.
 - Plugin hooks receive a `HookContext` with the resolved config as second argument; `runHook()` takes it as fourth parameter.
 - Root-attribute parsing matches exact names (`stroke-width` no longer read as `width`) and tolerates `>` inside values.
+- `defs`: example previews use the shape viewBox (no clipping), and `preserveAspectRatio` is no longer emitted on the `<g>`.
+- `ModeFiles.cssFile` is a `string`; the dims stylesheet is always written.
+- The CLI summary lists the active plugins; `run()` exposes them as `result.plugins`.
+- Example previews keep oversized icons inside the icon box and scale small ones up to `--icon-preview-size` (default 48px).
+
+Thanks to @KodYazicam for the first contribution (root-attribute parsing, [#13](https://github.com/svgforge/svgforge-ng/pull/13)).
 
 ## 0.9.2
 
