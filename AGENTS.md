@@ -34,11 +34,22 @@ Run CLI from source: `node --experimental-strip-types src/cli.ts --help`.
   per-mode details are config-file only.
 - `mode` maps each mode to `{ sprite?, example? }`; one sprite per mode, the
   stylesheet name derives from the sprite (`icons.svg` → `icons.css`).
+- Built-in plugins live in `src/plugins/` next to the plugin framework
+  (`registry.ts` + one file per plugin); `aria`, `manifest`, `sort` and `title`
+  are on by default, `resvg` is off.
 - SVGO worker: `src/optimize/pool.ts` (mechanics) + `parallel.ts` (stream/policy).
   `SVGFORGE_SVGO_WORKERS=0` disables workers.
 - SVGO config discovery: `src/optimize/svgo-config.ts`; `run()` loads
   `svgo.config.{js,mjs,cjs}` from cwd upward, `svgoOptions` overrides it.
 - Only English in code, comments, docs, CLI strings, or commit messages.
+
+## Code style
+
+- Clean and self-explanatory: clear names and small functions; comments stay
+  for the non-obvious *why* and the API contract (JSDoc), never a restatement
+  of the code.
+- Keep it compact everywhere: code, commit messages (subject line only),
+  CHANGELOG (one line per change) and docs.
 
 ## Guardrails
 
@@ -54,7 +65,8 @@ Run CLI from source: `node --experimental-strip-types src/cli.ts --help`.
 - Staging first: stage the exact files/hunks, show `git diff --cached --stat` and
   the staged content, and get explicit approval of that scope BEFORE `git commit`.
   Never add files to a commit on your own judgment (e.g. plan/backlog docs).
-- Anti-prose gate — run before every commit: new CHANGELOG entries are ONE line
-  per user-visible change (no wrapped/multi-line prose); docs and commit messages
-  stay compact. Check staged CHANGELOG additions for continuation lines:
+- Anti-prose gate — run before every commit: commit messages are the subject
+  line only (no body paragraph) and new CHANGELOG entries are ONE line per
+  user-visible change (no wrapped/multi-line prose); docs stay compact too.
+  Check staged CHANGELOG additions for continuation lines:
   `git diff --cached -- CHANGELOG.md | grep -E '^\+  +\S'` must be empty.

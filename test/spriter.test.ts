@@ -60,11 +60,8 @@ describe("Spriter", () => {
     assert.equal(shape?.id, "icon-icons:arrow-up");
   });
 
-  it("keeps the prepared title when autoTitle is off", async () => {
-    const spriter = new Spriter({
-      dest: "out",
-      shape: { accessibility: { autoTitle: false } },
-    });
+  it("does not inject titles into inspected shapes", async () => {
+    const spriter = new Spriter({ dest: "out" });
     spriter.add(
       "titled.svg",
       "titled.svg",
@@ -73,6 +70,29 @@ describe("Spriter", () => {
     const [shape] = await spriter.shapes();
     assert.equal(shape?.id, "titled");
     assert.doesNotMatch(shape?.innerSvg ?? "", /<title/);
+  });
+
+  it("applies source:loaded plugins to inspected shapes", async () => {
+    const inject = definePlugin({
+      name: "inject-size",
+      hooks: {
+        "source:loaded": (state) => ({
+          input: {
+            ...state.input,
+            xml: state.input.xml.replace("<svg ", '<svg width="4" height="4" '),
+          },
+        }),
+      },
+    });
+    const spriter = new Spriter({ dest: "out" }, [inject]);
+    spriter.add(
+      "sized.svg",
+      "sized.svg",
+      '<svg xmlns="http://www.w3.org/2000/svg"><circle r="2"/></svg>',
+    );
+    const [shape] = await spriter.shapes();
+    assert.equal(shape?.width, 4);
+    assert.equal(shape?.height, 4);
   });
 
   it("validates add() arguments eagerly", () => {

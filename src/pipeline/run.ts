@@ -16,16 +16,17 @@ import {
   resolveWorkerCount,
 } from "../optimize/pool.ts";
 import { resolveSvgoOptions } from "../optimize/svgo-config.ts";
+import { resolvePlugins } from "../plugins/builtin/registry.ts";
 import { runHook } from "../plugins/runner.ts";
-import type { PipelineState, Plugin } from "../plugins/types.ts";
-import type { ShapeEntry } from "../shapes/load.ts";
+import type { HookContext, PipelineState, Plugin } from "../plugins/types.ts";
+import type { ShapeEntry, SourceTransform } from "../shapes/load.ts";
 import {
   loadShapes,
   loadShapesFromEntries,
   loadShapesFromFiles,
 } from "../shapes/load.ts";
 import type { Shape, ShapeFault } from "../shapes/shape.ts";
-import { DEFAULT_SHAPE_ID, ensureTitle } from "../shapes/shape.ts";
+import { DEFAULT_SHAPE_ID } from "../shapes/shape.ts";
 
 export interface RunResult {
   readonly config: SvgforgeConfig;
@@ -104,12 +105,28 @@ function asVariables(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/**
+ * Source transform for the `source:loaded` hook, shared by `run()` and
+ * `Spriter.shapes()` so both apply the same plugins to raw inputs.
+ */
+export function sourceTransform(
+  plugins: readonly Plugin[],
+  context: HookContext,
+): SourceTransform {
+  return async (input) => {
+    const state = await runHook(plugins, "source:loaded", { input }, context);
+    return state.input.xml;
+  };
+}
+
 export async function run(
   input: unknown,
   plugins: readonly Plugin[] = [],
   overrides: RunOverrides = {},
 ): Promise<RunResult> {
   const config = resolveConfig(input);
+  const activePlugins = resolvePlugins(config, plugins);
+  const context = { config };
   const svgoOptions = config.svgo
     ? await resolveSvgoOptions(config.svgoOptions)
     : undefined;
@@ -135,11 +152,28 @@ export async function run(
           overrides.contents?.[file] !== undefined
             ? Promise.resolve(overrides.contents[file] as string)
             : readFile(file, "utf8");
+  const transformSource = sourceTransform(activePlugins, context);
   const loadedShapes = overrides.entries
-    ? await loadShapesFromEntries(overrides.entries, idConfig, exclude, read)
+    ? await loadShapesFromEntries(
+        overrides.entries,
+        idConfig,
+        exclude,
+        read,
+        transformSource,
+      )
     : overrides.files
-      ? await loadShapesFromFiles(overrides.files, idConfig, exclude)
-      : await loadShapes(config.inputDir ?? ".", idConfig, exclude);
+      ? await loadShapesFromFiles(
+          overrides.files,
+          idConfig,
+          exclude,
+          transformSource,
+        )
+      : await loadShapes(
+          config.inputDir ?? ".",
+          idConfig,
+          exclude,
+          transformSource,
+        );
   // Faulty files from loading; optimize failures are appended later. The
   // log file (when configured) is written before every abort, so failed
   // runs still leave the complete list behind.
@@ -162,15 +196,11 @@ export async function run(
       written,
     );
   }
-  const titled =
-    config.shape?.accessibility?.autoTitle === false
-      ? loadedShapes.shapes
-      : loadedShapes.shapes.map(ensureTitle);
   const initial: PipelineState = {
-    shapes: titled,
+    shapes: loadedShapes.shapes,
     artifacts: {},
   };
-  const loaded = await runHook(plugins, "shape:loaded", initial);
+  const loaded = await runHook(activePlugins, "shape:loaded", initial, context);
   overrides.onProgress?.(0, loaded.shapes.length);
   // Shapes stream through optimize + namespace with bounded in-flight
   // tasks; a failing shape does not abort its siblings. Failures are
@@ -226,10 +256,15 @@ export async function run(
     );
   }
   overrides.onProgress?.(loaded.shapes.length, loaded.shapes.length);
-  const optimizedState = await runHook(plugins, "shape:optimized", {
-    shapes: preparedShapes,
-    artifacts: loaded.artifacts,
-  });
+  const optimizedState = await runHook(
+    activePlugins,
+    "shape:optimized",
+    {
+      shapes: preparedShapes,
+      artifacts: loaded.artifacts,
+    },
+    context,
+  );
   const artifacts: Record<string, string> = {};
   const variables = asVariables(config.variables);
   const tmpl = (name: string) =>
@@ -252,10 +287,15 @@ export async function run(
       }),
     );
   }
-  const rendered = await runHook(plugins, "sprite:rendered", {
-    shapes: optimizedState.shapes,
-    artifacts,
-  });
+  const rendered = await runHook(
+    activePlugins,
+    "sprite:rendered",
+    {
+      shapes: optimizedState.shapes,
+      artifacts,
+    },
+    context,
+  );
   const files = config.dryRun
     ? Object.keys(rendered.artifacts).map((name) => join(config.dest, name))
     : await writeArtifacts(config.dest, rendered.artifacts);

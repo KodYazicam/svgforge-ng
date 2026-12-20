@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { SvgforgeConfig } from "./config/schema.ts";
 import { resolveConfig } from "./config/schema.ts";
-import { type RunResult, run } from "./pipeline/run.ts";
+import { type RunResult, run, sourceTransform } from "./pipeline/run.ts";
+import { resolvePlugins } from "./plugins/builtin/registry.ts";
 import type { Plugin } from "./plugins/types.ts";
 import { loadShapesFromEntries } from "./shapes/load.ts";
 import type { Shape, ShapeIdConfig } from "./shapes/shape.ts";
-import { DEFAULT_SHAPE_ID, ensureTitle } from "./shapes/shape.ts";
+import { DEFAULT_SHAPE_ID } from "./shapes/shape.ts";
 
 /**
  * Stateful builder over the pure pipeline: collect shapes and plugins
@@ -58,15 +59,18 @@ export class Spriter {
 
   /** Inspect the loaded shapes (ids, dimensions) before compiling. */
   async shapes(): Promise<readonly Shape[]> {
+    const transformSource = sourceTransform(
+      resolvePlugins(this.config, this.plugins),
+      { config: this.config },
+    );
     const loaded = await loadShapesFromEntries(
       this.entries,
       this.idConfig(),
       [],
       this.read,
+      transformSource,
     );
-    return this.config.shape?.accessibility?.autoTitle === false
-      ? loaded.shapes
-      : loaded.shapes.map(ensureTitle);
+    return loaded.shapes;
   }
 
   /** Run the full pipeline for all added shapes and write the artifacts. */
