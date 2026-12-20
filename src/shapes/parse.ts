@@ -1,5 +1,5 @@
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
-import { unescapeXmlAttr } from "../internal/xml.ts";
+import { startTagEnd, unescapeXmlAttr } from "../internal/xml.ts";
 import type { Shape, ShapeIdConfig } from "./shape.ts";
 import { DEFAULT_SHAPE_ID, ShapeError, shapeId } from "./shape.ts";
 
@@ -91,27 +91,6 @@ export function parseShape(file: string, xml: string): Shape {
 }
 
 /**
- * Index of the `>` closing the root tag, skipping quoted attribute values
- * (`>` is legal unescaped inside them).
- */
-function rootTagEnd(xml: string): number {
-  let quote: string | undefined;
-  for (let index = 0; index < xml.length; index++) {
-    const char = xml[index];
-    if (quote !== undefined) {
-      if (char === quote) {
-        quote = undefined;
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === ">") {
-      return index;
-    }
-  }
-  return -1;
-}
-
-/**
  * Extract a shape from SVGO output without a DOM round-trip. SVGO emits
  * well-formed XML, so the root tag is sliced off by string offsets instead
  * of parsing (saves one xmldom document per shape — the largest transient
@@ -120,7 +99,7 @@ function rootTagEnd(xml: string): number {
  * configs) may drop the attributes.
  */
 export function parseOptimizedShape(shape: Shape, xml: string): Shape {
-  const openEnd = rootTagEnd(xml);
+  const openEnd = startTagEnd(xml, 0);
   const closeStart = xml.lastIndexOf("</svg>");
   if (openEnd === -1 || closeStart === -1 || closeStart <= openEnd) {
     return { ...parseShape(`<shape:${shape.id}>`, xml), id: shape.id };
