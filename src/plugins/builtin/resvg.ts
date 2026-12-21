@@ -1,4 +1,4 @@
-import { startTagEnd } from "../../internal/xml.ts";
+import { parseLength, startTagEnd, tagAttributes } from "../../internal/xml.ts";
 import { pluginSettings } from "../settings.ts";
 import type { Plugin, SourceState } from "../types.ts";
 import { definePlugin } from "../types.ts";
@@ -68,12 +68,7 @@ function rootTag(xml: string): RootTag | undefined {
 }
 
 function attr(tag: string, name: string): string | undefined {
-  return new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
-}
-
-function length(value: string | undefined): number | undefined {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/.exec(value ?? "");
-  return match?.[1] === undefined ? undefined : Number(match[1]);
+  return tagAttributes(tag).get(name);
 }
 
 /**
@@ -86,8 +81,8 @@ function needsSize(xml: string): boolean {
     return false;
   }
   return (
-    length(attr(root.tag, "width")) === undefined ||
-    length(attr(root.tag, "height")) === undefined
+    parseLength(attr(root.tag, "width")) === undefined ||
+    parseLength(attr(root.tag, "height")) === undefined
   );
 }
 

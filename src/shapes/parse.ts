@@ -1,5 +1,14 @@
-import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
-import { startTagEnd, unescapeXmlAttr } from "../internal/xml.ts";
+import { DOMParser } from "@xmldom/xmldom";
+import {
+  eachAttribute,
+  parseLength,
+  readViewBox,
+  serializeChildNodes,
+  startTagEnd,
+  stripNamespaceDeclarations,
+  tagAttributes,
+  unescapeXmlAttr,
+} from "../internal/xml.ts";
 import type { Shape, ShapeIdConfig } from "./shape.ts";
 import { DEFAULT_SHAPE_ID, ShapeError, shapeId } from "./shape.ts";
 
@@ -19,43 +28,6 @@ const STRUCTURAL_ROOT_ATTRS = new Set([
 
 function isStructuralAttr(name: string): boolean {
   return STRUCTURAL_ROOT_ATTRS.has(name) || name.startsWith("xmlns:");
-}
-
-function parseLength(value: string | null): number | undefined {
-  if (value === null) {
-    return undefined;
-  }
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(px)?\s*$/.exec(value);
-  if (!match || match[1] === undefined) {
-    return undefined;
-  }
-  return Number(match[1]);
-}
-
-function parseViewBox(
-  value: string | null,
-): { width: number; height: number } | undefined {
-  if (value === null) {
-    return undefined;
-  }
-  const parts = value
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) {
-    return undefined;
-  }
-  const width = parts[2];
-  const height = parts[3];
-  if (
-    width === undefined ||
-    height === undefined ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return undefined;
-  }
-  return { width, height };
 }
 
 function parseXml(file: string, xml: string, problems: string[]) {
@@ -105,17 +77,10 @@ export function parseOptimizedShape(shape: Shape, xml: string): Shape {
     return { ...parseShape(`<shape:${shape.id}>`, xml), id: shape.id };
   }
   const rootTag = xml.slice(0, openEnd + 1);
-  // Exact attribute names: a plain `${name}="` search would read
-  // `stroke-width` as `width`.
-  const attrs: Record<string, string> = {};
-  for (const [, name, value] of rootTag.matchAll(/ ([^\s=/>]+)="([^"]*)"/g)) {
-    if (name !== undefined && value !== undefined) {
-      attrs[name] = value;
-    }
-  }
-  const attr = (name: string): string | undefined => attrs[name];
+  const attrs = tagAttributes(rootTag);
+  const attr = (name: string): string | undefined => attrs.get(name);
   const rawViewBox = attr("viewBox");
-  const box = parseViewBox(rawViewBox ?? null);
+  const box = readViewBox(rawViewBox);
   const attrWidth = parseLength(attr("width") ?? null);
   const attrHeight = parseLength(attr("height") ?? null);
   const width = attrWidth ?? box?.width ?? shape.width;
@@ -129,7 +94,7 @@ export function parseOptimizedShape(shape: Shape, xml: string): Shape {
   // some onto children or drop defaults). Values are entity-decoded so the
   // record stays consistent with the DOM path and re-escapes cleanly.
   const rootAttrs: Record<string, string> = {};
-  for (const [name, value] of Object.entries(attrs)) {
+  for (const [name, value] of attrs) {
     if (name.startsWith("xmlns:")) {
       rootNamespaces[name] = value;
     } else if (!isStructuralAttr(name)) {
@@ -141,9 +106,7 @@ export function parseOptimizedShape(shape: Shape, xml: string): Shape {
     viewBox,
     width,
     height,
-    innerSvg: xml
-      .slice(openEnd + 1, closeStart)
-      .replaceAll(/ xmlns(?::[^\s=]+)?="[^"]*"/g, ""),
+    innerSvg: stripNamespaceDeclarations(xml.slice(openEnd + 1, closeStart)),
     ...(Object.keys(rootNamespaces).length > 0 ? { rootNamespaces } : {}),
     ...(Object.keys(rootAttrs).length > 0 ? { rootAttrs } : {}),
   };
@@ -156,7 +119,7 @@ export function parseNamedShape(
   xml: string,
 ): Shape {
   const root = parseDocument(file, xml);
-  const box = parseViewBox(root.getAttribute("viewBox"));
+  const box = readViewBox(root.getAttribute("viewBox"));
   const attrWidth = parseLength(root.getAttribute("width"));
   const attrHeight = parseLength(root.getAttribute("height"));
   const width = attrWidth ?? box?.width;
@@ -168,15 +131,7 @@ export function parseNamedShape(
     );
   }
 
-  const serializer = new XMLSerializer();
-  const parts: string[] = [];
-  const children = root.childNodes;
-  for (let index = 0; index < children.length; index++) {
-    const child = children[index];
-    if (child) {
-      parts.push(serializer.serializeToString(child));
-    }
-  }
+  const innerSvg = serializeChildNodes(root);
 
   // Preserve root namespace declarations for the SVGO transport:
   // `removeEditorsNSData` only strips prefixes declared via `xmlns:*`
@@ -185,18 +140,13 @@ export function parseNamedShape(
   // separately so they reach the sprite's per-shape root element.
   const rootNamespaces: Record<string, string> = {};
   const rootAttrs: Record<string, string> = {};
-  const attrs = root.attributes;
-  for (let index = 0; index < attrs.length; index++) {
-    const attr = attrs.item(index);
-    if (!attr) {
-      continue;
-    }
+  eachAttribute(root, (attr) => {
     if (attr.name.startsWith("xmlns:")) {
       rootNamespaces[attr.name] = attr.value;
     } else if (!isStructuralAttr(attr.name)) {
       rootAttrs[attr.name] = attr.value;
     }
-  }
+  });
 
   return {
     id: shapeId(name, idConfig),
@@ -209,7 +159,7 @@ export function parseNamedShape(
     // transport document root (see `shapeToSvg`) already declares them, so
     // drop the redundant copies. Editor prefixes are stripped by SVGO based
     // on the root declarations; non-editor ones stay on the root.
-    innerSvg: parts.join("").replaceAll(/ xmlns(?::[^\s=]+)?="[^"]*"/g, ""),
+    innerSvg: stripNamespaceDeclarations(innerSvg),
     ...(Object.keys(rootNamespaces).length > 0 ? { rootNamespaces } : {}),
     ...(Object.keys(rootAttrs).length > 0 ? { rootAttrs } : {}),
   };
