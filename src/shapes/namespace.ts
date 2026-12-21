@@ -1,5 +1,6 @@
 import type { Element as XmlElement } from "@xmldom/xmldom";
-import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
+import { DOMParser } from "@xmldom/xmldom";
+import { eachAttribute, serializeChildNodes } from "../internal/xml.ts";
 import type { Shape } from "./shape.ts";
 import { shapeToSvg } from "./shape.ts";
 
@@ -81,17 +82,12 @@ export function namespaceShapeIds(shape: Shape): Shape {
         element.appendChild(doc.createTextNode(rewritten));
       }
     }
-    const attrs = element.attributes;
     const updates: {
       name: string;
       value: string;
       removeNamespaced?: string;
     }[] = [];
-    for (let index = 0; index < attrs.length; index++) {
-      const attr = attrs.item(index);
-      if (!attr) {
-        continue;
-      }
+    eachAttribute(element, (attr) => {
       // xlink:href becomes plain href, so the result never carries an
       // unbound namespace prefix.
       if (attr.localName === "href" && attr.namespaceURI === XLINK_NAMESPACE) {
@@ -105,7 +101,7 @@ export function namespaceShapeIds(shape: Shape): Shape {
             removeNamespaced: attr.name,
           });
         }
-        continue;
+        return;
       }
       let value = rewriteUrl(attr.value, renamed);
       if (attr.name === "href" && value.startsWith("#")) {
@@ -120,7 +116,7 @@ export function namespaceShapeIds(shape: Shape): Shape {
       if (value !== attr.value) {
         updates.push({ name: attr.name, value });
       }
-    }
+    });
     for (const update of updates) {
       if (update.removeNamespaced !== undefined) {
         element.removeAttribute(update.removeNamespaced);
@@ -129,19 +125,11 @@ export function namespaceShapeIds(shape: Shape): Shape {
     }
   });
 
-  const serializer = new XMLSerializer();
-  const parts: string[] = [];
-  const children = root.childNodes;
-  for (let index = 0; index < children.length; index++) {
-    const child = children[index];
-    if (child) {
-      parts.push(serializer.serializeToString(child));
-    }
-  }
   return {
     ...shape,
-    innerSvg: parts
-      .join("")
-      .replaceAll(' xmlns="http://www.w3.org/2000/svg"', ""),
+    innerSvg: serializeChildNodes(root).replaceAll(
+      ' xmlns="http://www.w3.org/2000/svg"',
+      "",
+    ),
   };
 }
